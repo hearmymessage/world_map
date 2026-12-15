@@ -1,0 +1,28 @@
+[project]
+name = "world-map"
+version = "0.1.0"
+description = "Country outlines for a CNC-cut world map: projection, cutter compensation, colouring, SVG/DXF export"
+authors = [
+    { name = "William Dunn", email = "willjdunn@cantab.net" }
+]
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = [
+    "ezdxf>=1.4.5",
+    "matplotlib>=3.11.2",
+    "numpy>=2.5.5",
+    "pyproj>=3.8.0",
+    "shapely>=2.2.0",
+]
+
+[project.scripts]
+world-map = "world_map:main"
+
+[build-system]
+requires = ["uv_build>=0.12.6,<0.13.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
