@@ -1,5 +1,7 @@
 # World Map
 
+**Live viewer:** https://hearmymessage.github.io/world_map/
+
 We are aiming to produce a set of country outline vectors for countries in the world.
 
 The features we need are:
@@ -102,7 +104,7 @@ The site is static with relative paths, so it works from disk, from any web serv
 
 **GitHub Pages:** `.github/workflows/pages.yml` tests, builds and deploys on every push to `main`.
 One-off setup on GitHub: **Settings → Pages → Source: GitHub Actions**. The site is then at
-`https://<user>.github.io/<repo>/`. It deploys from a build artifact, not a `gh-pages` branch, because a Forgejo push
+https://hearmymessage.github.io/world_map/. It deploys from a build artifact, not a `gh-pages` branch, because a Forgejo push
 mirror deletes branches that only exist on GitHub.
 
 **Forgejo:** `.forgejo/workflows/pages.yml` runs the same test and build on Forgejo Actions and keeps the site as a
