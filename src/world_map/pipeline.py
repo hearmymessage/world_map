@@ -68,9 +68,15 @@ class WorldMap:
         return self.frame.bounds
 
 
-def build(config: MapConfig, only: set[str] | None = None, colour: bool = True) -> WorldMap:
+def build(
+    config: MapConfig,
+    only: set[str] | None = None,
+    colour: bool = True,
+    prefer_colours: dict[str, int] | None = None,
+) -> WorldMap:
     """Run the full pipeline. ``only`` restricts the (slow) cut step to those
-    countries and their neighbours, for quick inspection."""
+    countries and their neighbours, for quick inspection. ``prefer_colours``
+    keeps colours from another run where possible."""
     countries = {c.code: c for c in load_countries(config.data_dir, config.resolution, config.exclude)}
     if only:
         missing = {c for c in only if c not in countries}
@@ -87,6 +93,7 @@ def build(config: MapConfig, only: set[str] | None = None, colour: bool = True) 
             n_colours=len(config.palette),
             near_mm=config.near_mm,
             original=original,
+            prefer=prefer_colours,
         )
     return WorldMap(
         config=config,

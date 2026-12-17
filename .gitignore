@@ -6,3 +6,6 @@ __pycache__/
 # downloaded source data and generated outputs (re-create with `uv run world-map build`)
 data/
 output/
+
+# site built in CI
+site/

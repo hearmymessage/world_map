@@ -34,19 +34,20 @@ Individual countries as individual DXF files.
 
 ```bash
 uv sync                      # install dependencies (Python 3.14)
-uv run world-map build       # download data (first run), process, write everything to ./output
+uv run world-map build       # download data (first run), process both cutters, write everything to ./output
 ```
 
-Then open `output/viewer.html` in a browser.
+Then open `output/index.html` in a browser, straight from disk or served by any web server.
 
 | Command | What it does |
 | --- | --- |
-| `uv run world-map build` | Writes `output/world_map.svg`, `output/world_map.dxf`, `output/countries/*.dxf`, `output/countries.csv` and `output/viewer.html` |
+| `uv run world-map build [--cutters 6.35,3.175]` | Writes the viewer site and, for each cutter, the SVG/DXF/CSV outputs (see below) |
 | `uv run world-map view [--show cut\|original\|both] [--save map.png]` | Whole map in a matplotlib window |
 | `uv run world-map inspect FRA "New Zealand" [--save dir/] [--quick]` | Before/after comparison for one or more countries (code or name) |
 | `uv run world-map download [--resolution 10m]` | Fetch source data only |
 
-Options shared by all commands (`uv run world-map build --help`):
+Options shared by all commands (`uv run world-map build --help`). `build` takes `--cutters` (a list, the first
+being the viewer's default) instead of `--tool-diameter`:
 
 | Option | Default | |
 | --- | --- | --- |
@@ -66,15 +67,55 @@ Run the tests with `uv run pytest`.
 
 ## Outputs
 
+`build` writes a static site to `output/`:
+
+```
+output/
+  index.html                  the viewer
+  data/base.js                original outlines + frame (shared)
+  data/cutter-6.35.js         cut outlines, colours, stats for each cutter (loaded on demand)
+  cutter-6.35mm/              downloads for each cutter:
+    world_map.svg  world_map.dxf  countries.csv  countries.zip  countries/<CODE>_<Name>.dxf
+  cutter-3.175mm/  ...
+```
+
 All coordinates are in millimetres; the world sheet has its origin at the lower-left corner of the projection frame.
+Colours are kept the same across cutters wherever possible, so switching cutters only recolours countries that must change.
 
 - **`world_map.svg`**: Inkscape-style layers: frame, cut outlines filled with their suggested colour, original outlines (hidden), labels.
 - **`world_map.dxf`**: one layer per colour (`CUT_COLOUR_1` … `CUT_COLOUR_5`, with the colour set on the layer), so each colour's sheet can be cut separately; `FRAME` (map outline) and `LABELS` (country codes) are on their own layers so they can be ignored in CAM.
 - **`countries/<CODE>_<Name>.dxf`**: one per country, layer `CUT`, moved to 0,0. Each closed polyline is one physical piece (islands are separate pieces; holes for enclaves are inner polylines).
 - **`countries.csv`**: per country: status, colour, number of pieces, size, position on the world sheet, area added/removed, gap left, dropped islands, notes.
-- **`viewer.html`**: self-contained viewer: pan/zoom the whole map, toggle original/cut/changes, search, and click a country to see original vs cut outline with the cutter drawn to scale.
+- **`countries.zip`**: all the per-country DXFs in one download.
+- **`index.html`** (viewer):
+  - switch between cutters;
+  - pan and zoom the whole map (mouse, or pinch on touch screens), and toggle original outlines, cut outlines and changes;
+  - search, or click a country to see its original and cut outlines with the cutter drawn to scale;
+  - drag the divider to resize the side panel (double-click it to reset; the width is remembered);
+  - share a link to a view, e.g. `index.html#cutter=3.175&c=CHE`.
 
 Country codes are Natural Earth `ADM0_A3` (≈ ISO 3166 alpha-3, but always present: `ISO_A3` is `-99` for e.g. France and Norway).
+
+## Publishing the viewer
+
+The site is static with relative paths, so it works from disk, from any web server, and under a sub-path.
+
+**GitHub Pages:** `.github/workflows/pages.yml` tests, builds and deploys on every push to `main`.
+One-off setup on GitHub: **Settings → Pages → Source: GitHub Actions**. The site is then at
+`https://<user>.github.io/<repo>/`. It deploys from a build artifact, not a `gh-pages` branch, because a Forgejo push
+mirror deletes branches that only exist on GitHub.
+
+**Forgejo:** `.forgejo/workflows/pages.yml` runs the same test and build on Forgejo Actions and keeps the site as a
+downloadable artifact. Forgejo has no built-in Pages. To serve the site from Forgejo as well, run a pages server that
+serves a branch (e.g. Codeberg's pages-server or git-pages) and set the repository variable `PAGES_BRANCH`
+(e.g. `pages`). The workflow then force-pushes the site to that branch as a single commit.
+
+While `.forgejo/workflows/` exists, Forgejo ignores `.github/workflows/`, so the two don't both run on Forgejo.
+
+**Push mirror to GitHub:** GitHub only accepts pushes that add or change files in `.github/workflows/` when the token
+is allowed to modify workflows. A classic token needs the `workflow` scope; a fine-grained token needs
+**Workflows: Read and write**. Without it, the mirror push of these files is rejected. Pushes arriving through the
+mirror trigger the GitHub workflow like any other push.
 
 ## Scale
 
@@ -113,7 +154,7 @@ What to expect with the 6.35 mm cutter:
 - **Small gaps** remain along about 2% of border length, mostly at three-country junctions where a sliver narrower than
   the cutter belongs to no piece. The `gap_area_mm2` column in the CSV and the blue areas in the inspector show them.
 - The 3.175 mm cutter keeps far more detail: Palestine, Gambia and Brunei survive, and borders are much less smoothed.
-  Compare with `uv run world-map inspect CHE --tool-diameter 3.175`.
+  Compare in the viewer, or with `uv run world-map inspect CHE --tool-diameter 3.175`.
 
 ## Colours
 

@@ -1,0 +1,61 @@
+# Build the viewer site and publish it with GitHub Pages.
+#
+# One-off setup on GitHub: Settings -> Pages -> Build and deployment -> Source: "GitHub Actions".
+#
+# This deploys from a build artifact rather than a gh-pages branch on purpose: the
+# repository is push-mirrored from Forgejo, and a mirror push deletes branches
+# that only exist on GitHub.
+#
+# Forgejo ignores this file whenever .forgejo/workflows/ exists (see there).
+
+name: Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Cache Natural Earth download
+        uses: actions/cache@v4
+        with:
+          path: data/raw
+          key: natural-earth-${{ hashFiles('src/world_map/data.py') }}
+
+      - name: Test
+        run: uv run --locked pytest -q
+
+      - name: Build site
+        run: uv run --locked world-map build --out site
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

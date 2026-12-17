@@ -13,7 +13,7 @@ from .pipeline import MapConfig, WorldMap, build
 from .projection import PROJECTIONS
 
 
-def add_map_options(p: argparse.ArgumentParser) -> None:
+def add_map_options(p: argparse.ArgumentParser, cutters: bool = False) -> None:
     g = p.add_argument_group("map options")
     g.add_argument("--resolution", choices=RESOLUTIONS, default="50m",
                    help="Natural Earth source resolution (default: 50m)")
@@ -21,8 +21,13 @@ def add_map_options(p: argparse.ArgumentParser) -> None:
                    help="map projection (default: natural-earth)")
     g.add_argument("--width", type=float, default=2500.0, metavar="MM",
                    help="width of the whole map in mm (default: 2500)")
-    g.add_argument("--tool-diameter", type=float, default=6.35, metavar="MM",
-                   help="cutter diameter in mm (default: 6.35)")
+    if cutters:
+        g.add_argument("--cutters", default="6.35,3.175", metavar="MM,MM",
+                       help="comma-separated cutter diameters to build; the first is the "
+                            "viewer's default (default: 6.35,3.175)")
+    else:
+        g.add_argument("--tool-diameter", type=float, default=6.35, metavar="MM",
+                       help="cutter diameter in mm (default: 6.35)")
     g.add_argument("--min-area", type=float, default=8.0, metavar="MM2",
                    help="drop pieces smaller than this area in mm² (default: 8)")
     g.add_argument("--near", type=float, default=3.0, metavar="MM",
@@ -43,7 +48,7 @@ def config_from(args: argparse.Namespace) -> MapConfig:
         resolution=args.resolution,
         projection=args.projection,
         width_mm=args.width,
-        tool_diameter=args.tool_diameter,
+        tool_diameter=getattr(args, "tool_diameter", 6.35),
         min_area_mm2=args.min_area,
         near_mm=args.near,
         palette=palette,
@@ -100,24 +105,47 @@ def summarise(wm: WorldMap) -> None:
             print(f"  border clash: {a} / {b}")
 
 
-def cmd_build(args: argparse.Namespace) -> None:
-    from .export import write_country_dxfs, write_manifest, write_svg, write_world_dxf
-    from .viewer import write_viewer
+def parse_cutters(text: str) -> list[float]:
+    try:
+        values = [float(v) for v in text.split(",") if v.strip()]
+    except ValueError:
+        sys.exit(f"--cutters must be comma-separated numbers, got {text!r}")
+    if not values or any(v <= 0 for v in values):
+        sys.exit("--cutters needs at least one positive diameter")
+    return values
 
-    config = config_from(args)
-    t0 = time.time()
-    wm = build(config)
-    print(f"Processed {len(wm.results)} countries in {time.time() - t0:.1f}s")
-    summarise(wm)
+
+def cmd_build(args: argparse.Namespace) -> None:
+    import dataclasses
+
+    from .export import write_country_dxfs, write_country_zip, write_manifest, write_svg, write_world_dxf
+    from .viewer import cutter_dir, write_site
+
+    base_config = config_from(args)
     out: Path = args.out
-    write_svg(wm, out / "world_map.svg")
-    write_world_dxf(wm, out / "world_map.dxf", include_original=args.include_original)
-    offsets = write_country_dxfs(wm, out / "countries", include_original=args.include_original,
-                                 keep_position=args.keep_position)
-    write_manifest(wm, out / "countries.csv", offsets)
-    write_viewer(wm, out / "viewer.html")
-    print(f"Wrote {out}/world_map.svg, world_map.dxf, countries/ ({len(offsets)} DXF files), "
-          f"countries.csv, viewer.html")
+    variants = []
+    prefer = None
+    for diameter in parse_cutters(args.cutters):
+        config = dataclasses.replace(base_config, tool_diameter=diameter)
+        print(f"\n== Cutter Ø{diameter:g} mm ==")
+        t0 = time.time()
+        wm = build(config, prefer_colours=prefer)
+        print(f"Processed {len(wm.results)} countries in {time.time() - t0:.1f}s")
+        summarise(wm)
+        if wm.colouring:
+            prefer = wm.colouring.colours  # keep colours stable across cutters
+        d = out / cutter_dir(wm)
+        write_svg(wm, d / "world_map.svg")
+        write_world_dxf(wm, d / "world_map.dxf", include_original=args.include_original)
+        offsets = write_country_dxfs(wm, d / "countries", include_original=args.include_original,
+                                     keep_position=args.keep_position)
+        write_manifest(wm, d / "countries.csv", offsets)
+        write_country_zip(d / "countries", d / "countries.zip")
+        print(f"Wrote {d}/: world_map.svg, world_map.dxf, countries/ ({len(offsets)} DXF files), "
+              f"countries.zip, countries.csv")
+        variants.append(wm)
+    index = write_site(variants, out)
+    print(f"\nViewer: {index} (open in a browser, or publish the {out}/ folder as a static site)")
 
 
 def cmd_view(args: argparse.Namespace) -> None:
@@ -159,8 +187,8 @@ def main(argv: list[str] | None = None) -> None:
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p = sub.add_parser("build", help="write SVG/DXF outputs, per-country DXFs, manifest and HTML viewer")
-    add_map_options(p)
+    p = sub.add_parser("build", help="write the viewer site plus SVG/DXF/CSV outputs for each cutter")
+    add_map_options(p, cutters=True)
     p.add_argument("--out", type=Path, default=Path("output"), help="output directory (default: ./output)")
     p.add_argument("--include-original", action="store_true",
                    help="also put the unmodified outlines in the DXFs (layer ORIGINAL)")

@@ -1,0 +1,59 @@
+# Forgejo Actions: build and test the viewer site.
+#
+# Forgejo has no built-in Pages. This workflow always builds the site and keeps it
+# as a downloadable artifact. To serve it from Forgejo too, run a pages server
+# that serves a branch (e.g. Codeberg's pages-server or git-pages) and set the
+# repository variable PAGES_BRANCH (Settings -> Actions -> Variables), e.g. to
+# "pages". The site is then force-pushed to that branch as a single commit.
+#
+# Notes:
+# - While .forgejo/workflows/ exists, Forgejo ignores .github/workflows/, so the
+#   GitHub Pages workflow doesn't also run here.
+# - A branch pushed here is copied to GitHub by the push mirror (harmless:
+#   GitHub Pages deploys from its own workflow, not from a branch).
+# - `runs-on` must match a label of your runner; "docker" is the usual default.
+# - Pushing uses the automatic token; if your instance gives it read-only
+#   access, add a secret PAGES_TOKEN (an access token with repo write access).
+
+name: Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: docker
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: https://github.com/astral-sh/setup-uv@v6
+
+      - name: Test
+        run: uv run --locked pytest -q
+
+      - name: Build site
+        run: uv run --locked world-map build --out site
+
+      - uses: actions/upload-artifact@v3
+        with:
+          name: site
+          path: site
+
+      - name: Publish to pages branch
+        if: ${{ vars.PAGES_BRANCH != '' }}
+        env:
+          BRANCH: ${{ vars.PAGES_BRANCH }}
+          TOKEN: ${{ secrets.PAGES_TOKEN || github.token }}
+          SERVER: ${{ github.server_url }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          cd site
+          git init -q -b "$BRANCH"
+          git add -A
+          git -c user.name="forgejo-actions" -c user.email="actions@localhost" \
+            commit -q -m "Viewer site built from $SHA"
+          git push -q --force "${SERVER/:\/\//://x-access-token:${TOKEN}@}/${REPO}.git" "HEAD:refs/heads/$BRANCH"

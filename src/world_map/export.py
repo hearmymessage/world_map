@@ -8,6 +8,7 @@ SVG flips y as usual.
 from __future__ import annotations
 
 import csv
+import zipfile
 import re
 import unicodedata
 from pathlib import Path
@@ -258,4 +259,12 @@ def write_manifest(wm: WorldMap, path: Path, offsets: dict[str, tuple[float, flo
                     file=f"countries/{country_filename(wm, code)}",
                 )
             w.writerow(row)
+    return path
+
+
+def write_country_zip(directory: Path, path: Path) -> Path:
+    """Zip the per-country DXF files (handy as a single download)."""
+    with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for f in sorted(directory.glob("*.dxf")):
+            zf.write(f, arcname=f"countries/{f.name}")
     return path

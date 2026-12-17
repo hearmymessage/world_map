@@ -73,12 +73,24 @@ def adjacency(
     for a, b in zip(a_idx.tolist(), b_idx.tolist()):
         if a >= b:
             continue
-        pair = (codes[a], codes[b])
+        pair = tuple(sorted((codes[a], codes[b])))
         touching = gs[a].distance(gs[b]) <= touch_mm
         if not touching and original is not None:
             oa, ob = original.get(pair[0]), original.get(pair[1])
             touching = oa is not None and ob is not None and oa.distance(ob) <= touch_mm
         (borders if touching else near).add(pair)
+
+    # Countries that share a border in the source data are neighbours even if
+    # smoothing has pulled their pieces apart (e.g. Switzerland and Austria).
+    if original is not None:
+        ocodes = [c for c in codes if c in original and not original[c].is_empty]
+        ogs = [original[c] for c in ocodes]
+        a_idx, b_idx = shapely.STRtree(ogs).query(ogs, predicate="dwithin", distance=touch_mm)
+        for a, b in zip(a_idx.tolist(), b_idx.tolist()):
+            if a < b:
+                pair = tuple(sorted((ocodes[a], ocodes[b])))
+                near.discard(pair)
+                borders.add(pair)
     return borders, near
 
 
@@ -108,8 +120,15 @@ def assign_colours(
     original: dict[str, BaseGeometry] | None = None,
     seed: int = 1,
     iterations: int = 200,
+    prefer: dict[str, int] | None = None,
 ) -> Colouring:
-    """Colour each non-empty geometry with one of ``n_colours`` palette indices."""
+    """Colour each non-empty geometry with one of ``n_colours`` palette indices.
+
+    ``prefer`` gives colours to keep where possible (e.g. from a run with a
+    different cutter), so switching between variants doesn't reshuffle them.
+    Priorities: no border clashes, then no near clashes, then keep preferred
+    colours, then balance colour usage.
+    """
     if n_colours < 2:
         raise ValueError("need at least 2 colours")
     borders, near = adjacency(geoms, near_mm, original=original)
@@ -119,16 +138,22 @@ def assign_colours(
         adj[a][b] = adj[b][a] = NEAR_WEIGHT
     for a, b in borders:
         adj[a][b] = adj[b][a] = BORDER_WEIGHT
+    prefer = {n: c for n, c in (prefer or {}).items() if n in adj and 0 <= c < n_colours}
 
-    def cost(col: dict[str, int]) -> tuple[int, int]:
+    def changed_from_prefer(n: str, c: int) -> int:
+        return int(n in prefer and prefer[n] != c)
+
+    def cost(col: dict[str, int]) -> tuple[int, int, int]:
         conflict = sum(w for a in nodes for b, w in adj[a].items() if a < b and col[a] == col[b])
+        changes = sum(changed_from_prefer(n, c) for n, c in col.items())
         usage = [0] * n_colours
         for c in col.values():
             usage[c] += 1
-        return conflict, max(usage) - min(usage)
+        return conflict, changes, max(usage) - min(usage)
 
     rng = random.Random(seed)
     colours = _dsatur(nodes, adj, n_colours)
+    colours.update(prefer)
     best, best_cost = dict(colours), cost(colours)
 
     for _ in range(iterations):
@@ -143,10 +168,14 @@ def assign_colours(
             for m, w in adj[n].items():
                 pen[colours[m]] += w
             current = colours[n]
-            # Prefer fewer conflicts, then less-used colours (balance).
             choice = min(
                 range(n_colours),
-                key=lambda c: (pen[c], usage[c] - (1 if c == current else 0), rng.random()),
+                key=lambda c: (
+                    pen[c],
+                    changed_from_prefer(n, c),
+                    usage[c] - (1 if c == current else 0),
+                    rng.random(),
+                ),
             )
             if choice != current:
                 usage[current] -= 1
@@ -156,7 +185,7 @@ def assign_colours(
         c = cost(colours)
         if c < best_cost:
             best, best_cost = dict(colours), c
-        if best_cost[0] == 0 and best_cost[1] <= 1:
+        if best_cost[0] == 0 and (prefer or best_cost[2] <= 1):
             break
         if not changed:
             # Perturb to escape a local optimum.

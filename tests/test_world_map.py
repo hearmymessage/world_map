@@ -82,3 +82,11 @@ def test_projection_width(name):
     proj = MapProjection(name, width_mm=2500)
     minx, _, maxx, _ = proj.frame().bounds
     assert maxx - minx == pytest.approx(2500, rel=1e-6)
+
+
+def test_border_neighbours_count_even_when_pieces_pulled_apart():
+    original = {"AAA": box(0, 0, 10, 10), "BBB": box(10, 0, 20, 10)}
+    pulled_apart = {"AAA": box(0, 0, 5, 10), "BBB": box(15, 0, 20, 10)}  # 10 mm apart
+    col = assign_colours(pulled_apart, near_mm=3, original=original)
+    assert ("AAA", "BBB") in col.borders
+    assert col.colours["AAA"] != col.colours["BBB"]
