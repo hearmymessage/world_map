@@ -188,3 +188,11 @@ Alternatives considered (worth checking licences before a commercial use):
 
 At this scale, detail beyond Natural Earth 50m disappears under the cutter. So the source choice matters mainly for
 **which disputed borders are shown and how**, not for accuracy.
+
+## Fixing and hardware
+
+### Wallplates
+
+Continents with multiple countries in the same landmass will be mounted to a wallplate. Each country piece will be machine with two holes on the reverse to fit either a wooden dowel or the head of a DIN 927 headless shoulder screw e.g. https://www.accu.co.uk/search?cs_ids=1503&query=din927 , plus a hole for a magnet.
+
+The wallplate will be ~3mm plywood.
