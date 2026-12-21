@@ -45,7 +45,6 @@ jobs:
         uses: https://codeberg.org/git-pages/action@v2
         with:
           site: https://home.pages.dunn.uk.net/world_map/
-          server: pages.dunn.uk.net
           token: ${{ forgejo.token }}
           source: site/
           comment: ${{ forgejo.sha }}
