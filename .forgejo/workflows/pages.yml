@@ -41,15 +41,6 @@ jobs:
           name: site
           path: site
 
-      # TEMPORARY: debug how the job resolves the pages host. Remove once fixed.
-      - name: Debug DNS
-        continue-on-error: true
-        run: |
-          cat /etc/resolv.conf
-          getent ahosts home.pages.dunn.uk.net || true
-          env | grep -i proxy || true
-          curl -svI https://home.pages.dunn.uk.net/ 2>&1 | grep -Ei 'trying|subject|altname|HTTP/|error' || true
-
       - name: Deploy to git-pages
         uses: https://codeberg.org/git-pages/action@v2
         with:
