@@ -1,6 +1,6 @@
 # World Map
 
-**Live viewer:** https://hearmymessage.github.io/world_map/
+**Live viewer:** https://home.pages.dunn.uk.net/world_map/
 
 We are aiming to produce a set of country outline vectors for countries in the world.
 
@@ -107,10 +107,10 @@ One-off setup on GitHub: **Settings → Pages → Source: GitHub Actions**. The 
 https://hearmymessage.github.io/world_map/. It deploys from a build artifact, not a `gh-pages` branch, because a Forgejo push
 mirror deletes branches that only exist on GitHub.
 
-**Forgejo:** `.forgejo/workflows/pages.yml` runs the same test and build on Forgejo Actions and keeps the site as a
-downloadable artifact. Forgejo has no built-in Pages. To serve the site from Forgejo as well, run a pages server that
-serves a branch (e.g. Codeberg's pages-server or git-pages) and set the repository variable `PAGES_BRANCH`
-(e.g. `pages`). The workflow then force-pushes the site to that branch as a single commit.
+**Forgejo (git-pages):** `.forgejo/workflows/pages.yml` runs the same test and build on Forgejo Actions, keeps the site
+as a downloadable artifact, and deploys it to a git-pages server at https://home.pages.dunn.uk.net/world_map/. It uses
+the automatic `forgejo.token`; no pages branch or extra secret is needed because the site URL matches the repository.
+The GitHub Pages copy above is still published too.
 
 While `.forgejo/workflows/` exists, Forgejo ignores `.github/workflows/`, so the two don't both run on Forgejo.
 
