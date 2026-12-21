@@ -1,19 +1,19 @@
-# Forgejo Actions: build and test the viewer site.
+# Forgejo Actions: build, test and publish the viewer site to git-pages.
 #
-# Forgejo has no built-in Pages. This workflow always builds the site and keeps it
-# as a downloadable artifact. To serve it from Forgejo too, run a pages server
-# that serves a branch (e.g. Codeberg's pages-server or git-pages) and set the
-# repository variable PAGES_BRANCH (Settings -> Actions -> Variables), e.g. to
-# "pages". The site is then force-pushed to that branch as a single commit.
+# The site is always built and kept as a downloadable artifact. On pushes to
+# main (and manual runs) it is also uploaded to the git-pages server, which
+# serves it directly: no pages branch is needed.
+#
+# Authorization: the automatic `forgejo.token` is enough when the site URL
+# matches the repository (https://<owner>.pages.dunn.uk.net/<repo>/ for
+# <owner>/<repo>) or when the custom domain has a
+# `_git-pages-forge-allowlist` TXT record pointing at this repo's .git URL.
+# Otherwise create an access token, store it as a repo secret and use it here.
 #
 # Notes:
 # - While .forgejo/workflows/ exists, Forgejo ignores .github/workflows/, so the
 #   GitHub Pages workflow doesn't also run here.
-# - A branch pushed here is copied to GitHub by the push mirror (harmless:
-#   GitHub Pages deploys from its own workflow, not from a branch).
 # - `runs-on` must match a label of your runner; "docker" is the usual default.
-# - Pushing uses the automatic token; if your instance gives it read-only
-#   access, add a secret PAGES_TOKEN (an access token with repo write access).
 
 name: Pages
 
@@ -41,19 +41,11 @@ jobs:
           name: site
           path: site
 
-      - name: Publish to pages branch
-        if: ${{ vars.PAGES_BRANCH != '' }}
-        env:
-          BRANCH: ${{ vars.PAGES_BRANCH }}
-          TOKEN: ${{ secrets.PAGES_TOKEN || github.token }}
-          SERVER: ${{ github.server_url }}
-          REPO: ${{ github.repository }}
-          SHA: ${{ github.sha }}
-        shell: bash
-        run: |
-          cd site
-          git init -q -b "$BRANCH"
-          git add -A
-          git -c user.name="forgejo-actions" -c user.email="actions@localhost" \
-            commit -q -m "Viewer site built from $SHA"
-          git push -q --force "${SERVER/:\/\//://x-access-token:${TOKEN}@}/${REPO}.git" "HEAD:refs/heads/$BRANCH"
+      - name: Deploy to git-pages
+        uses: https://codeberg.org/git-pages/action@v2
+        with:
+          site: https://home.pages.dunn.uk.net/world_map/
+          server: pages.dunn.uk.net
+          token: ${{ forgejo.token }}
+          source: site/
+          comment: ${{ forgejo.sha }}
